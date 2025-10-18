@@ -10,24 +10,36 @@ public class Client {
         int port = 8080;
 
         try (
-                Socket echo = new Socket(hostName, port);
-                PrintWriter out = new PrintWriter(echo.getOutputStream(), true);
-                BufferedReader in = new BufferedReader(new InputStreamReader(echo.getInputStream()));
+                Socket socket = new Socket(hostName, port);
+                PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
                 BufferedReader stdIn = new BufferedReader(new InputStreamReader(System.in));) {
             System.out.println("connected to server at " + hostName + ":" + port);
+
+            Thread readerThread = new Thread(() -> {
+                try {
+                    String serverResponse;
+                    while ((serverResponse = in.readLine()) != null) {
+                        System.out.println(serverResponse);
+
+                    }
+                } catch (IOException e) {
+                    System.out.println("Disconnected from server");
+                }
+
+            });
+
+            readerThread.start();
+
             String userInput;
             while ((userInput = stdIn.readLine()) != null) {
                 out.println(userInput);
                 if (userInput.equalsIgnoreCase("exit")) {
                     break;
                 }
-                String response = in.readLine();
-                if (response == null || response.equalsIgnoreCase("exit")) {
-                    System.out.println("server disconnected");
-                    break;
-                }
-                System.out.println("Server: "+response);
+
             }
+            socket.close();
         } catch (IOException e) {
             System.out.println("something went wrong");
             System.exit(1);
