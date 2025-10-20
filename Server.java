@@ -20,25 +20,26 @@ public class Server {
                 try (BufferedReader consolReader = new BufferedReader(new InputStreamReader(System.in))) {
                     String input;
                     while ((input = consolReader.readLine()) != null) {
-                        if (input.isEmpty()) continue;
+                        if (input.isEmpty())
+                            continue;
                         if (input.startsWith("/")) {
                             if (input.equalsIgnoreCase("/quit")) {
                                 isShuttingDown = true;
                                 System.out.println("Shutting down server ....");
-                                for (ClientHandler client:clients){
+                                for (ClientHandler client : clients) {
                                     client.sendMessage("Server is shutting down. Disconnecting");
                                     client.closeConnection();
                                 }
                                 System.exit(0);
                             } else if (input.equalsIgnoreCase("/users")) {
                                 System.out.println("Online Users: ");
-                                for (ClientHandler client:clients){
-                                    System.out.println("#"+client.getClientId()+" ");
+                                for (ClientHandler client : clients) {
+                                    System.out.println("#" + client.getClientId() + " ");
                                 }
                                 System.out.println();
-                                
+
                             } else {
-                                System.out.println("Unknown command: "+input);
+                                System.out.println("Unknown command: " + input);
                             }
                         } else {
                             broadcast("[Server]: " + input, null);
@@ -73,7 +74,7 @@ public class Server {
 
     public static void removeClient(ClientHandler client) {
         clients.remove(client);
-        if (!isShuttingDown){
+        if (!isShuttingDown) {
             System.out.println("client #" + client.getClientId() + " disconnected");
 
         }
@@ -123,12 +124,36 @@ public class Server {
 
                         } else if (message.equalsIgnoreCase("/users")) {
                             StringBuilder usersList = new StringBuilder("Online users: ");
-                            for (ClientHandler client:clients){
+                            for (ClientHandler client : clients) {
                                 usersList.append(client.getClientId()).append(" ");
                             }
                             sendMessage(usersList.toString());
+                        } else if (message.startsWith("/pm")) {
+                            String[] parts = message.split(" ", 3);
+                            if (parts.length < 3 || !parts[1].startsWith("#")) {
+                                sendMessage("Usage: /pm #<id> <message>");
+                                continue;
+                            }
+                            int targetId = Integer.parseInt(parts[1].substring(1));
+                            String privateMsg = parts[2];
+                            boolean found = false;
+                            for (ClientHandler client : clients) {
+                                if (client.getClientId() == targetId) {
+                                    client.sendMessage("[Private] from #" + clientId + ": " + privateMsg);
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (!found) {
+                                sendMessage("User #" + targetId + " not found.");
+                            }
+                            continue;
+                        } else if (message.equalsIgnoreCase("/help")) {
+                            sendMessage("/quit         Disconnect from server\n" + //
+                                    "/users        Show online users\n" + //
+                                    "/pm #<id> msg Send private message to user #<id>");
                         } else {
-                            sendMessage("Unknown command: "+message);
+                            sendMessage("Unknown command: " + message);
                         }
                         continue;
                     }
@@ -136,7 +161,7 @@ public class Server {
                     Server.broadcast(message, this);
                 }
             } catch (IOException e) {
-                if (!isShuttingDown){
+                if (!isShuttingDown) {
                     System.out.println("connection error with client #" + clientId);
 
                 }
