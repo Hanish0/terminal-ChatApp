@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class Server {
     private static final int PORT = 8080;
     private static final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
+    private static volatile boolean isShuttingDown = false;
 
     public static void main(String[] args) {
         System.out.println("Server started on port " + PORT);
@@ -19,11 +20,30 @@ public class Server {
                 try (BufferedReader consolReader = new BufferedReader(new InputStreamReader(System.in))) {
                     String input;
                     while ((input = consolReader.readLine()) != null) {
-                        if (input.equalsIgnoreCase("exit")) {
-                            System.out.println("Shutting down server ....");
-                            System.exit(0);
+                        if (input.isEmpty()) continue;
+                        if (input.startsWith("/")) {
+                            if (input.equalsIgnoreCase("/quit")) {
+                                isShuttingDown = true;
+                                System.out.println("Shutting down server ....");
+                                for (ClientHandler client:clients){
+                                    client.sendMessage("Server is shutting down. Disconnecting");
+                                    client.closeConnection();
+                                }
+                                System.exit(0);
+                            } else if (input.equalsIgnoreCase("/users")) {
+                                System.out.println("Online Users: ");
+                                for (ClientHandler client:clients){
+                                    System.out.println("#"+client.getClientId()+" ");
+                                }
+                                System.out.println();
+                                
+                            } else {
+                                System.out.println("Unknown command: "+input);
+                            }
+                        } else {
+                            broadcast("[Server]: " + input, null);
+
                         }
-                        broadcast("[Server]: " + input, null);
                     }
                 } catch (IOException e) {
                     System.err.println("Error reading Server input: " + e.getMessage());
@@ -53,19 +73,22 @@ public class Server {
 
     public static void removeClient(ClientHandler client) {
         clients.remove(client);
-        System.out.println("client #" + client.getClientId() + " disconnected");
+        if (!isShuttingDown){
+            System.out.println("client #" + client.getClientId() + " disconnected");
+
+        }
     }
 
     private static class ClientHandler implements Runnable {
         private final Socket socket;
         private final PrintWriter out;
         private final BufferedReader in;
-        private static int idcounter = 0;
+        private static int idCounter = 0;
         private final int clientId;
 
         public ClientHandler(Socket socket) throws IOException {
             this.socket = socket;
-            this.clientId = ++idcounter;
+            this.clientId = ++idCounter;
             this.out = new PrintWriter(socket.getOutputStream(), true);
             this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         }
@@ -78,27 +101,47 @@ public class Server {
             out.println(message);
         }
 
+        public void closeConnection() {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+            Server.removeClient(this);
+        }
+
         @Override
         public void run() {
             try {
                 sendMessage("Wellcome! client #" + clientId);
                 String message;
                 while ((message = in.readLine()) != null) {
-                    if (message.equalsIgnoreCase("exit")) {
-                        break;
+                    message = message.trim();
+                    if (message.startsWith("/")) {
+                        if (message.equalsIgnoreCase("/quit")) {
+                            sendMessage("Goodbye!");
+                            break;
+
+                        } else if (message.equalsIgnoreCase("/users")) {
+                            StringBuilder usersList = new StringBuilder("Online users: ");
+                            for (ClientHandler client:clients){
+                                usersList.append(client.getClientId()).append(" ");
+                            }
+                            sendMessage(usersList.toString());
+                        } else {
+                            sendMessage("Unknown command: "+message);
+                        }
+                        continue;
                     }
                     System.out.println("client " + clientId + ": " + message);
                     Server.broadcast(message, this);
                 }
             } catch (IOException e) {
-                System.out.println("connection error with client #" + clientId);
-            } finally {
-                try {
-                    socket.close();
-                } catch (IOException e) {
-                    System.err.println(e.getMessage());
+                if (!isShuttingDown){
+                    System.out.println("connection error with client #" + clientId);
+
                 }
-                Server.removeClient(this);
+            } finally {
+                closeConnection();
             }
         }
     }

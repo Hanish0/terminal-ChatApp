@@ -21,6 +21,9 @@ public class Client {
                     String serverResponse;
                     while ((serverResponse = in.readLine()) != null) {
                         System.out.println(serverResponse);
+                        if (serverResponse.equalsIgnoreCase("Server is shutting down. Disconnecting")){
+                            System.exit(0);
+                        }
 
                     }
                 } catch (IOException e) {
@@ -33,8 +36,9 @@ public class Client {
 
             String userInput;
             while ((userInput = stdIn.readLine()) != null) {
+                userInput = userInput.trim();
                 out.println(userInput);
-                if (userInput.equalsIgnoreCase("exit")) {
+                if (userInput.equalsIgnoreCase("/quit")) {
                     break;
                 }
 
