@@ -11,7 +11,7 @@ public class Server {
     private static final int PORT = 8080;
     private static final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private static volatile boolean isShuttingDown = false;
-
+    private static final AuthManager authManager = new AuthManager();
     public static void main(String[] args) {
         System.out.println("Server started on port " + PORT);
         try (
@@ -55,7 +55,7 @@ public class Server {
                 Socket clientSocket = server.accept();
                 System.out.println("Client connected " + clientSocket.getInetAddress());
 
-                ClientHandler newClient = new ClientHandler(clientSocket);
+                ClientHandler newClient = new ClientHandler(clientSocket, authManager);
                 clients.add(newClient);
                 new Thread(newClient).start();
             }
@@ -67,7 +67,7 @@ public class Server {
     public static void broadcast(String message, ClientHandler sender) {
         for (ClientHandler client : clients) {
             if (client != sender) {
-                client.sendMessage(sender == null ? message : "client #" + sender.getClientId() + ": " + message);
+                client.sendMessage(sender == null ? message : "client #" + sender.getClientId() +" "+sender.username+ ": " + message);
             }
         }
     }
@@ -86,17 +86,21 @@ public class Server {
         private final BufferedReader in;
         private static int idCounter = 0;
         private final int clientId;
+        private String username;
+        private final AuthManager authManager;
 
-        public ClientHandler(Socket socket) throws IOException {
+        public ClientHandler(Socket socket, AuthManager authManager) throws IOException {
             this.socket = socket;
             this.clientId = ++idCounter;
             this.out = new PrintWriter(socket.getOutputStream(), true);
             this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            this.authManager = authManager;
         }
 
         public int getClientId() {
             return clientId;
         }
+
 
         public void sendMessage(String message) {
             out.println(message);
@@ -113,7 +117,42 @@ public class Server {
         @Override
         public void run() {
             try {
-                sendMessage("Wellcome! client #" + clientId);
+                
+                while (true) {
+                    sendMessage("1.Register                 2.Login");
+                    String choice = in.readLine();
+                    if (choice.equals("1")){
+                        sendMessage("Enter new username :");
+                        String uname = in.readLine();
+                        sendMessage("Enter new password :");
+                        String password = in.readLine();
+                        if (authManager.registerUser(uname, password)) {
+                            this.username = uname;
+                            sendMessage("Registration successful. You are now logged in.");
+                            break;
+                        } else {
+                            sendMessage("Registration failed. Try again.");
+                        }
+
+                    } else if (choice.equals("2")) {
+                        sendMessage("Enter  username :");
+                        String uname = in.readLine();
+                        sendMessage("Enter  password :");
+                        String password = in.readLine();
+                        if (authManager.validateCreds(uname, password)){
+                            this.username = uname;
+                            sendMessage("Login Successful. ");
+                            break;
+                        } else {
+                            sendMessage("Invalid credentials. Try again.");
+                        }
+                    } else {
+                        sendMessage("Invalid choice. Please enter 1 or 2.");
+                    }
+                    
+                }
+                
+                sendMessage("Welcome! client #" + clientId + " " + username);
                 String message;
                 while ((message = in.readLine()) != null) {
                     message = message.trim();
@@ -123,11 +162,11 @@ public class Server {
                             break;
 
                         } else if (message.equalsIgnoreCase("/users")) {
-                            StringBuilder usersList = new StringBuilder("Online users: ");
-                            for (ClientHandler client : clients) {
-                                usersList.append(client.getClientId()).append(" ");
+                            sendMessage("Online Users: ");
+                            for (ClientHandler client:clients){
+                                sendMessage("#"+client.getClientId()+" "+client.username);
                             }
-                            sendMessage(usersList.toString());
+                            sendMessage(" ");
                         } else if (message.startsWith("/pm")) {
                             String[] parts = message.split(" ", 3);
                             if (parts.length < 3 || !parts[1].startsWith("#")) {
@@ -139,7 +178,7 @@ public class Server {
                             boolean found = false;
                             for (ClientHandler client : clients) {
                                 if (client.getClientId() == targetId) {
-                                    client.sendMessage("[Private] from #" + clientId + ": " + privateMsg);
+                                    client.sendMessage("[Private] from #" + this.getClientId() +" "+this.username +": " + privateMsg);
                                     found = true;
                                     break;
                                 }
@@ -157,7 +196,7 @@ public class Server {
                         }
                         continue;
                     }
-                    System.out.println("client " + clientId + ": " + message);
+                    System.out.println("#" + clientId +" "+username+ ": " + message);
                     Server.broadcast(message, this);
                 }
             } catch (IOException e) {
