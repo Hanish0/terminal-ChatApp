@@ -12,8 +12,10 @@ public class Server {
     private static final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private static volatile boolean isShuttingDown = false;
     private static final AuthManager authManager = new AuthManager();
+
     public static void main(String[] args) {
         System.out.println("Server started on port " + PORT);
+        ServerLogger.log("Server started on port " + PORT);
         try (
                 ServerSocket server = new ServerSocket(PORT);) {
             new Thread(() -> {
@@ -26,6 +28,7 @@ public class Server {
                             if (input.equalsIgnoreCase("/quit")) {
                                 isShuttingDown = true;
                                 System.out.println("Shutting down server ....");
+                                ServerLogger.log("Server shutting down by admin command.");
                                 for (ClientHandler client : clients) {
                                     client.sendMessage("Server is shutting down. Disconnecting");
                                     client.closeConnection();
@@ -54,6 +57,7 @@ public class Server {
             while (true) {
                 Socket clientSocket = server.accept();
                 System.out.println("Client connected " + clientSocket.getInetAddress());
+                ServerLogger.log("Client connected from " + clientSocket.getInetAddress());
 
                 ClientHandler newClient = new ClientHandler(clientSocket, authManager);
                 clients.add(newClient);
@@ -67,7 +71,8 @@ public class Server {
     public static void broadcast(String message, ClientHandler sender) {
         for (ClientHandler client : clients) {
             if (client != sender) {
-                client.sendMessage(sender == null ? message : "client #" + sender.getClientId() +" "+sender.username+ ": " + message);
+                client.sendMessage(sender == null ? message
+                        : "client #" + sender.getClientId() + " " + sender.username + ": " + message);
             }
         }
     }
@@ -75,7 +80,8 @@ public class Server {
     public static void removeClient(ClientHandler client) {
         clients.remove(client);
         if (!isShuttingDown) {
-            System.out.println("client #" + client.getClientId() + " disconnected");
+            System.out.println("client #" + client.getClientId() + " " + client.username + " disconnected");
+            ServerLogger.log("User #" + client.getClientId() + " " + client.username + " disconnected.");
 
         }
     }
@@ -101,7 +107,6 @@ public class Server {
             return clientId;
         }
 
-
         public void sendMessage(String message) {
             out.println(message);
         }
@@ -117,11 +122,11 @@ public class Server {
         @Override
         public void run() {
             try {
-                
+
                 while (true) {
                     sendMessage("1.Register                 2.Login");
                     String choice = in.readLine();
-                    if (choice.equals("1")){
+                    if (choice.equals("1")) {
                         sendMessage("Enter new username :");
                         String uname = in.readLine();
                         sendMessage("Enter new password :");
@@ -129,9 +134,11 @@ public class Server {
                         if (authManager.registerUser(uname, password)) {
                             this.username = uname;
                             sendMessage("Registration successful. You are now logged in.");
+                            ServerLogger.log("User " + this.username + " registered");
                             break;
                         } else {
                             sendMessage("Registration failed. Try again.");
+                            ServerLogger.log("Failed registration attempt");
                         }
 
                     } else if (choice.equals("2")) {
@@ -139,19 +146,21 @@ public class Server {
                         String uname = in.readLine();
                         sendMessage("Enter  password :");
                         String password = in.readLine();
-                        if (authManager.validateCreds(uname, password)){
+                        if (authManager.validateCreds(uname, password)) {
                             this.username = uname;
                             sendMessage("Login Successful. ");
+                            ServerLogger.log("User " + this.username + " logged in.");
                             break;
                         } else {
                             sendMessage("Invalid credentials. Try again.");
+                            ServerLogger.log("Failed login attempt for username: " + uname);
                         }
                     } else {
                         sendMessage("Invalid choice. Please enter 1 or 2.");
                     }
-                    
+
                 }
-                
+
                 sendMessage("Welcome! client #" + clientId + " " + username);
                 String message;
                 while ((message = in.readLine()) != null) {
@@ -163,8 +172,8 @@ public class Server {
 
                         } else if (message.equalsIgnoreCase("/users")) {
                             sendMessage("Online Users: ");
-                            for (ClientHandler client:clients){
-                                sendMessage("#"+client.getClientId()+" "+client.username);
+                            for (ClientHandler client : clients) {
+                                sendMessage("#" + client.getClientId() + " " + client.username);
                             }
                             sendMessage(" ");
                         } else if (message.startsWith("/pm")) {
@@ -178,7 +187,10 @@ public class Server {
                             boolean found = false;
                             for (ClientHandler client : clients) {
                                 if (client.getClientId() == targetId) {
-                                    client.sendMessage("[Private] from #" + this.getClientId() +" "+this.username +": " + privateMsg);
+                                    client.sendMessage("[Private] from #" + this.getClientId() + " " + this.username
+                                            + ": " + privateMsg);
+                                    ServerLogger.log("User " + this.username + "->" + "[Private to #" + targetId + "]: "
+                                            + privateMsg);
                                     found = true;
                                     break;
                                 }
@@ -193,16 +205,19 @@ public class Server {
                                     "/pm #<id> msg Send private message to user #<id>");
                         } else {
                             sendMessage("Unknown command: " + message);
+                            ServerLogger.log("User " + this.username + " sent unknown command: " + message);
                         }
                         continue;
                     }
-                    System.out.println("#" + clientId +" "+username+ ": " + message);
+                    System.out.println("#" + clientId + " " + username + ": " + message);
+                    ServerLogger.log("User " + this.username + " -> [Broadcast]: " + message);
                     Server.broadcast(message, this);
                 }
             } catch (IOException e) {
                 if (!isShuttingDown) {
                     System.out.println("connection error with client #" + clientId);
-
+                    ServerLogger.log(
+                            "Connection error with client #" + clientId + " (" + username + "): " + e.getMessage());
                 }
             } finally {
                 closeConnection();

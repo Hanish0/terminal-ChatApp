@@ -79,7 +79,6 @@ public class AuthManager {
             return false;
         }
 
-        userCreds.put(username, hashedPass);
         synchronized (fileLock) {
             try (BufferedWriter writer = new BufferedWriter(new FileWriter(users_file, true))) {
                 writer.write(username + ":" + hashedPass);
